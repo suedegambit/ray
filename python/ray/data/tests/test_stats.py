@@ -1760,10 +1760,18 @@ def test_dataset_throughput(shutdown_only):
         re.DOTALL,
     )
 
-    # Ray data throughput should always be better than single node throughput for
-    # multi-cpu case.
+    # Ray data throughput should be close to or better than single node throughput
+    # for multi-cpu case. We allow 10% variance to account for measurement noise,
+    # timing variance in task scheduling, and distributed execution overhead.
+    # See: https://github.com/ray-project/ray/issues/58565
+    THROUGHPUT_TOLERANCE = 0.90
     for match in operator_pattern.findall(ds.stats()):
-        assert float(match[1]) >= float(match[2])
+        ray_data_throughput = float(match[1])
+        single_node_estimate = float(match[2])
+        assert ray_data_throughput >= single_node_estimate * THROUGHPUT_TOLERANCE, (
+            f"Ray Data throughput ({ray_data_throughput:.2f} rows/s) is more than "
+            f"10% below single node estimate ({single_node_estimate:.2f} rows/s)"
+        )
 
     # Pattern to match dataset throughput
     dataset_pattern = re.compile(
@@ -1772,7 +1780,12 @@ def test_dataset_throughput(shutdown_only):
     )
 
     dataset_match = dataset_pattern.search(ds.stats())
-    assert float(dataset_match[1]) >= float(dataset_match[2])
+    ray_data_throughput = float(dataset_match[1])
+    single_node_estimate = float(dataset_match[2])
+    assert ray_data_throughput >= single_node_estimate * THROUGHPUT_TOLERANCE, (
+        f"Ray Data throughput ({ray_data_throughput:.2f} rows/s) is more than "
+        f"10% below single node estimate ({single_node_estimate:.2f} rows/s)"
+    )
 
 
 def test_individual_operator_num_rows(shutdown_only):
